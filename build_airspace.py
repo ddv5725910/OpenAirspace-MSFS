@@ -146,13 +146,18 @@ def make_mesh(poly,props,cat,terrain):
     fwd=Transformer.from_crs("EPSG:4326",CRS.from_proj4(f"+proj=aeqd +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m"),always_xy=True)
     inv=Transformer.from_crs(fwd.target_crs,"EPSG:4326",always_xy=True)
     p=transform(fwd.transform,poly).simplify(5,preserve_topology=True)
-    low,la,ltext=altitude(props,"LOWER"); high,ha,htext=altitude(props,"UPPER")
-    if high<=low and ha==la:raise ValueError("invalid altitude interval")
+    low,la,ltext=altitude(props,"LOWER")
+    if cat=="E":
+        # The outline is defined by the floor alone, including areas with unlimited ceilings.
+        high,ha,htext=low,la,"floor outline"
+    else:
+        high,ha,htext=altitude(props,"UPPER")
+        if high<=low and ha==la:raise ValueError("invalid altitude interval")
     frame=local_frame(lon,lat); cached={}
     def points(x,y):
         k=(round(x,3),round(y,3))
         if k not in cached:
-            lo,lt=inv.transform(x,y); ground=terrain.elevation(lo,lt) if la or ha or cat=="E" else 0
+            lo,lt=inv.transform(x,y); ground=terrain.elevation(lo,lt) if la or ha else 0
             h0=low+(ground if la else 0); h1=high+(ground if ha else 0)
             # Terrain may intersect an MSL shelf; don't invert its walls.
             h0=min(h0,h1)
@@ -277,7 +282,7 @@ def export_model(folder,name,meshes,cat,labels,label_name,label_range):
     return guid
 
 def write_xml(p,root):p.parent.mkdir(parents=True,exist_ok=True);ET.indent(root);ET.ElementTree(root).write(p,encoding="utf-8",xml_declaration=True)
-def generate(out,cats,collections,terrain):
+def generate(out,cats,collections,terrain,include_labels=True):
     if out.exists():raise FileExistsError("choose a new output directory")
     out.mkdir(parents=True); pdefs=out/"PackageDefinitions";pdefs.mkdir()
     proj=ET.Element("Project",Version="2",Name="OpenAirspace",FolderName="",MetadataFolderName="PackageMetadata")
@@ -295,11 +300,13 @@ def generate(out,cats,collections,terrain):
                 for k,poly in enumerate(normalize_geom(feat["geometry"])):
                     name=f"{slug}-{oid}-{k}"
                     lon,lat,fill,edge,ltext,htext,labels=make_mesh(poly,p,cat,terrain)
-                    guid=export_model(folder/name,name,(fill,edge),cat,labels,str(p.get("NAME") or cat).upper(),f"{ltext} - {htext}")
+                    guid=export_model(folder/name,name,(fill,edge),cat,labels if include_labels else [],str(p.get("NAME") or cat).upper(),f"{ltext} - {htext}")
                     o=ET.SubElement(placement,"SceneryObject",displayName=f"{p.get('NAME')} | {ltext} - {htext}",lat=f"{lat:.10f}",lon=f"{lon:.10f}",alt="0",pitch="0",bank="0",heading="0",altitudeIsAgl="FALSE",snapToGround="FALSE",snapToNormal="FALSE",imageComplexity="VERY_SPARSE",instanceId="{"+str(uuid.uuid5(NAMESPACE,name+"-instance"))+"}")
                     ET.SubElement(o,"NoShadow");ET.SubElement(o,"NoZWrite");ET.SubElement(o,"LibraryObject",name=guid,scale="1.0")
                     count+=1;vertices+=len(fill.vertices)+len(edge.vertices)
             except (ValueError,TypeError,KeyError) as e:errors.append({"id":oid,"name":p.get("NAME"),"error":str(e)})
+        row={"category":cat,"source_features":len(fc["features"]),"models":count,"vertices":vertices,"skipped":errors,"retrieved_utc":fc.get("retrieved_utc")};report.append(row);print(row,flush=True)
+        if not count:continue
         write_xml(scene/"airspace.xml",placement)
         package=ET.Element("AssetPackage",Version="0.1.0");ET.SubElement(package,"PackageOrderHint").text="CUSTOM_LOCAL_SCENERY"
         info=ET.SubElement(package,"ItemSettings");ET.SubElement(info,"ContentType").text="SCENERY";ET.SubElement(info,"Title").text=f"OpenAirspace USA Class {cat}";ET.SubElement(info,"Manufacturer").text="OpenAirspace";ET.SubElement(info,"Creator").text="OpenAirspace contributors";ET.SubElement(info,"Description").text="FAA airspace visualization for simulation only."
@@ -310,15 +317,14 @@ def generate(out,cats,collections,terrain):
             ET.SubElement(ag,"AssetDir").text="PackageSources/"+slug+"/"+("modelLib/" if typ=="ModelLib" else "scene/")
             ET.SubElement(ag,"OutputDir").text=dest
         defn="PackageDefinitions/"+slug+".xml";write_xml(out/defn,package);ET.SubElement(pkgs,"Package").text=defn
-        row={"category":cat,"source_features":len(fc["features"]),"models":count,"vertices":vertices,"skipped":errors,"retrieved_utc":fc.get("retrieved_utc")};report.append(row);print(row,flush=True)
     write_xml(out/"OpenAirspace.xml",proj);write_json(out/"report.json",report)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--cache",type=Path,default=Path("cache"));ap.add_argument("--bbox",type=float,nargs=4);ap.add_argument("--classes",nargs="+",choices=COLORS,default=["B","C","D"]);ap.add_argument("--refresh",action="store_true");a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--cache",type=Path,default=Path("cache"));ap.add_argument("--bbox",type=float,nargs=4);ap.add_argument("--classes",nargs="+",choices=COLORS,default=["B","C","D"]);ap.add_argument("--refresh",action="store_true");ap.add_argument("--no-labels",action="store_true",help="Reproduce the initial label-free scenery preview");a=ap.parse_args()
     a.cache.mkdir(parents=True,exist_ok=True);fcs=[]
     for cat in a.classes:
         cache_key=hashlib.sha256(str(a.bbox).encode()).hexdigest()[:8];p=a.cache/f"faa-{cat}-{cache_key}.geojson"
         if a.refresh or not p.exists():write_json(p,fetch(cat,a.bbox))
         fcs.append(json.loads(p.read_text(encoding="utf-8")))
-    generate(a.out,a.classes,fcs,Terrain(a.cache/"terrain"))
+    generate(a.out,a.classes,fcs,Terrain(a.cache/"terrain"),include_labels=not a.no_labels)
 if __name__=="__main__":main()
 

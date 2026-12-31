@@ -24,6 +24,17 @@ class GeometryTests(unittest.TestCase):
         f=b.local_frame(-121.82,37.33)
         p=f(-121.82,37.33,100);self.assertAlmostEqual(p[1],100,places=5)
         self.assertGreater(f(-121.819,37.33,0)[0],0);self.assertLess(f(-121.82,37.331,0)[2],0)
+    def test_class_e_unlimited_floor(self):
+        p=Polygon([(-121.83,37.33),(-121.82,37.33),(-121.82,37.34),(-121.83,37.34)])
+        a={"LOWER_VAL":700,"LOWER_UOM":"FT","LOWER_CODE":"AGL","UPPER_CODE":"UNL"}
+        lon,lat,f,e,lo,hi,labels=b.make_mesh(p,a,"E",FixedTerrain())
+        self.assertFalse(f.vertices);self.assertTrue(e.vertices);self.assertFalse(labels)
+        self.assertAlmostEqual(max(v[1] for v in e.vertices),125+700*.3048,delta=.3)
+    def test_empty_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"empty";b.generate(out,["P"],[{"features":[]}],FixedTerrain())
+            self.assertEqual(json.loads((out/"report.json").read_text())[0]["models"],0)
+            self.assertFalse(list((out/"PackageDefinitions").glob("*.xml")))
     def test_model(self):
         p=Polygon([(-121.83,37.33),(-121.82,37.33),(-121.82,37.34),(-121.83,37.34)])
         a={"LOWER_VAL":0,"LOWER_UOM":"FT","LOWER_CODE":"SFC","UPPER_VAL":2000,"UPPER_UOM":"FT","UPPER_CODE":"MSL"}
