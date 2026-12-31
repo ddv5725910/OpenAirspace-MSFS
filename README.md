@@ -20,6 +20,18 @@ python -m venv .venv
 ```
 For US-wide controlled airspaces, omit `--bbox` and choose a new output directory (`--out build-usa`). The generator caches FAA data and terrain locally. Use `--refresh` with a new build directory to retrieve a fresh snapshot. Read `report.json` for counts, rejected features and source retrieval timestamps. In MSFS Developer Mode, open the generated `OpenAirspace.xml` with File → Open project and select Build All. The original content compiler creates Community packages. Observe actual render before copying the compiled `openairspace-us-*` directories (containing manifest.json and layout.json) into the simulator's Community folder with the simulator closed. To disable any class, move its package out while MSFS is closed. Do not install different versions of the same class simultaneously.
 
+## Experimental pre-launch update (source preview)
+
+The updater makes one FAA check per invocation, not while flying. B/C/D use the official layer edit revision and cache unchanged data. TFR uses the FAA geometry/list/detail feeds and evaluates supported effective periods at the real UTC startup time (not simulator time). This is a best-effort **partial** TFR snapshot: notices without mapped polygons, unrecognized vertical limits or ambiguous schedules are excluded and reported. It is not an official briefing.
+
+The scenery package compiler is part of MSFS 2024. Install the official SDK separately and accept its license yourself; the repository contains no SDK binaries. Close MSFS before refreshing. In a PowerShell terminal from the repository:
+
+    .\.venv\Scripts\python.exe refresh_before_launch.py --community "C:\path\to\Community" --compiler "D:\MSFS2024SDK\Tools\bin\fspackagetool.exe" --steam
+
+Add --launch for the Steam version to launch MSFS only after the updater reports no package-update errors. Starting the game directly does not run this script. The tool does not modify game settings, other add-ons, or run in the background. Without --compiler it can download and prepare source, but cannot install changed scenery. A previous B/C/D snapshot is retained if retrieval fails; an existing managed TFR package is retired on failed or expired data instead of silently displaying it as current. Changes are staged and layout/file hashes checked before installing; the replaced package is kept in an OpenAirspace-backups folder adjacent to Community. Inspect startup-cache/launch-report.json and per-source compiler.log. Initial downloads may take time; subsequent unchanged fixed layers only need a metadata check. Partial TFR status means coverage is incomplete even when the package builds.
+
+The official Package Tool CLI is documented at https://docs.flightsimulator.com/msfs2024/retail/sdk-tools/package-tool/package-tool/. This source preview is not yet verified against the installed SDK CLI or a fresh real MSFS TFR flight.
+
 ## Current scope
 The default three packages use FAA B/C/D colours, transparent volume walls and caps, and outlines. Separate E and special use (P/R/MOA/W/A) paths are experimental. E is drawn as a floor outline rather than an opaque full column. AGL and SFC are approximated using public terrain elevation tiles, not necessarily identical to MSFS terrain. Flight levels use nominal standard-pressure altitude in an MSL frame; no barometric correction. Unrecognized or unresolved altitude bounds must be reported, not silently fabricated. FAA datasets may change; verify current effective dates before relying on any data. TFR and PJA dynamic updating, airspace alerts, live layer switches, Fresnel rim and distance fades are not completed. The nationwide beta includes static 3D label textures; readability and visibility still require validation.
 

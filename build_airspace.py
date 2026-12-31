@@ -18,8 +18,8 @@ import mapbox_earcut
 HOST = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/ArcGIS/rest/services/"
 SOURCE = {"B":"Class_Airspace","C":"Class_Airspace","D":"Class_Airspace","E":"Class_Airspace",
           "P":"Special_Use_Airspace","R":"Special_Use_Airspace","MOA":"Special_Use_Airspace","W":"Special_Use_Airspace","A":"Special_Use_Airspace"}
-COLORS = {"B":"123fb5","C":"d21f8a","D":"2a6df0","E":"cf4fd0","P":"ff2323","R":"ff5a1f","MOA":"b45cff","W":"e0952a","A":"e6c81e"}
-ALPHAS = {"B":.05,"C":.05,"D":.05,"E":.035,"P":.09,"R":.07,"MOA":.05,"W":.05,"A":.045}
+COLORS = {"B":"123fb5","C":"d21f8a","D":"2a6df0","E":"cf4fd0","P":"ff2323","R":"ff5a1f","MOA":"b45cff","W":"e0952a","A":"e6c81e","TFR":"ff283c"}
+ALPHAS = {"B":.05,"C":.05,"D":.05,"E":.035,"P":.09,"R":.07,"MOA":.05,"W":.05,"A":.045,"TFR":.09}
 NAMESPACE=uuid.UUID("0018b6ab-0a75-45ac-9af1-98bf98ae8308")
 FT=.3048
 SESSION=requests.Session()
@@ -319,7 +319,7 @@ def generate(out,cats,collections,terrain,include_labels=True):
         defn="PackageDefinitions/"+slug+".xml";write_xml(out/defn,package);ET.SubElement(pkgs,"Package").text=defn
     write_xml(out/"OpenAirspace.xml",proj);write_json(out/"report.json",report)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--cache",type=Path,default=Path("cache"));ap.add_argument("--bbox",type=float,nargs=4);ap.add_argument("--classes",nargs="+",choices=COLORS,default=["B","C","D"]);ap.add_argument("--refresh",action="store_true");ap.add_argument("--no-labels",action="store_true",help="Reproduce the initial label-free scenery preview");a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--cache",type=Path,default=Path("cache"));ap.add_argument("--bbox",type=float,nargs=4);ap.add_argument("--classes",nargs="+",choices=SOURCE,default=["B","C","D"]);ap.add_argument("--refresh",action="store_true");ap.add_argument("--no-labels",action="store_true",help="Reproduce the initial label-free scenery preview");a=ap.parse_args()
     a.cache.mkdir(parents=True,exist_ok=True);fcs=[]
     for cat in a.classes:
         cache_key=hashlib.sha256(str(a.bbox).encode()).hexdigest()[:8];p=a.cache/f"faa-{cat}-{cache_key}.geojson"
