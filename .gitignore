@@ -1,0 +1,12 @@
+.venv/
+cache/
+build*/
+__pycache__/
+*.pyc
+*.log
+.env
+*.dll
+*.lib
+*.msi
+
+release/
